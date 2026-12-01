@@ -7,10 +7,33 @@ spring:
   application:
     name: redeploy-server
   datasource:
-    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DB:redeploy}?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=utf8&allowPublicKeyRetrieval=true
+    # tcpKeepAlive / connectTimeout：让 JDBC 驱动在 TCP 层保活，并给建连设置超时，
+    # 避免网络抖动或云负载均衡静默回收空闲连接后长时间卡住。
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DB:redeploy}?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=utf8&allowPublicKeyRetrieval=true&tcpKeepAlive=true&connectTimeout=10000
     driver-class-name: com.mysql.cj.jdbc.Driver
     username: ${MYSQL_USERNAME:redeploy}
     password: ${MYSQL_PASSWORD:redeploy}
+    # 连接池（HikariCP）健康检查配置
+    # 解决 MySQL 端 wait_timeout 主动断开、云 LB 空闲回收、网络抖动等导致的
+    # 偶发连接失效（Communications link failure / Connection is not available）。
+    hikari:
+      pool-name: ${MYSQL_POOL_NAME:redeploy-hikari}
+      # 池大小：maximum-pool-size 需 ≥ minimum-idle
+      maximum-pool-size: ${MYSQL_POOL_MAX_SIZE:20}
+      minimum-idle: ${MYSQL_POOL_MIN_IDLE:5}
+      # 从池中借连接的最长等待时间（ms），超时抛 SQLTransientConnectionException
+      connection-timeout: ${MYSQL_POOL_CONNECTION_TIMEOUT:30000}
+      # 借出连接前执行探活 SQL；失效连接会被丢弃并新建，而不是直接抛给业务
+      connection-test-query: SELECT 1
+      validation-timeout: ${MYSQL_POOL_VALIDATION_TIMEOUT:3000}
+      # 空闲连接超过 10 分钟回收
+      idle-timeout: ${MYSQL_POOL_IDLE_TIMEOUT:600000}
+      # 连接最长存活 20 分钟，强制早于 MySQL 服务端 wait_timeout 换新（须 ≥ 30s）
+      max-lifetime: ${MYSQL_POOL_MAX_LIFETIME:1200000}
+      # 每 5 分钟对空闲连接探活一次，保活并剔除死连接（须小于 max-lifetime）
+      keepalive-time: ${MYSQL_POOL_KEEPALIVE_TIME:300000}
+      # 连接借出超过该毫秒数未归还时打印泄漏告警，0 表示关闭
+      leak-detection-threshold: ${MYSQL_POOL_LEAK_DETECTION_THRESHOLD:0}
   sql:
     init:
       mode: never

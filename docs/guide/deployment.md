@@ -233,6 +233,16 @@ server 通过环境变量连接 MySQL：
 
 MySQL 不可用时 server 启动失败，不降级。
 
+连接池（HikariCP）已内置健康检查：借出连接前执行 `SELECT 1` 探活，空闲连接每 5 分钟保活一次，连接最长存活 20 分钟（早于 MySQL 默认 `wait_timeout` 换新），因此 MySQL 侧主动断开空闲连接、云负载均衡回收空闲 TCP、网络抖动导致的偶发「连接失效」不会直接抛给业务。如需按环境调整：
+
+| 变量 | 默认值 | 说明 |
+|------|--------|------|
+| `MYSQL_POOL_MAX_SIZE` | `20` | 连接池最大连接数 |
+| `MYSQL_POOL_MIN_IDLE` | `5` | 最小空闲连接数 |
+| `MYSQL_POOL_CONNECTION_TIMEOUT` | `30000` | 借连接最长等待（ms） |
+| `MYSQL_POOL_MAX_LIFETIME` | `1200000` | 连接最长存活（ms），需小于 MySQL `wait_timeout` |
+| `MYSQL_POOL_KEEPALIVE_TIME` | `300000` | 空闲连接探活间隔（ms），需小于 `MYSQL_POOL_MAX_LIFETIME` |
+
 ---
 
 ## 4. Docker Compose 部署（推荐）
@@ -365,6 +375,10 @@ java -jar target/redeploy-server-*.jar
 | `MYSQL_DB` | MySQL 数据库名 | `redeploy` | 否 |
 | `MYSQL_USERNAME` | MySQL 用户名 | `redeploy` | 否 |
 | `MYSQL_PASSWORD` | MySQL 密码 | `redeploy` | 是（生产环境必须修改） |
+| `MYSQL_POOL_MAX_SIZE` | 连接池最大连接数 | `20` | 否 |
+| `MYSQL_POOL_MIN_IDLE` | 连接池最小空闲连接数 | `5` | 否 |
+| `MYSQL_POOL_MAX_LIFETIME` | 连接最长存活（ms），需小于 MySQL `wait_timeout` | `1200000` | 否 |
+| `MYSQL_POOL_KEEPALIVE_TIME` | 空闲连接探活间隔（ms） | `300000` | 否 |
 | `REDEPLOY_ADMIN_TOKEN` | 运维 Token（Jenkins 等调用 `/api/deploy` 时使用） | `changeme` | Compose 部署必填 |
 | `REDEPLOY_SSH_ENCRYPTION_KEY` | SSH 私钥 AES 加密密钥（Base64，16/24/32 字节） | 空 → 首启自动生成 | 否 |
 | `REDEPLOY_DINGTALK_ENABLED` | 是否启用钉钉告警 | `false` | 否 |
