@@ -105,8 +105,13 @@ redeploy:
   download:
     # 落盘根目录
     dir: ${REDEPLOY_DOWNLOAD_DIR:./data/downloads}
-    # 已成功会话保留天数
-    retention-days: ${REDEPLOY_DOWNLOAD_RETENTION_DAYS:30}
+    # 只保留最近多少条下载记录（含文件），超出自动删除
+    retention-count: ${REDEPLOY_DOWNLOAD_RETENTION_COUNT:30}
+
+  # 构建产物（Jenkins / OSS 下载的产物）
+  artifact:
+    # 只保留最近多少条产物（含文件），超出自动删除
+    retention-count: ${REDEPLOY_ARTIFACT_RETENTION_COUNT:30}
 
 logging:
   level:

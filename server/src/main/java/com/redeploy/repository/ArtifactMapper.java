@@ -8,7 +8,7 @@ import java.util.Optional;
 @Mapper
 public interface ArtifactMapper {
 
-    @Select("SELECT * FROM artifacts ORDER BY uploaded_at DESC")
+    @Select("SELECT * FROM artifacts ORDER BY uploaded_at DESC, id DESC")
     List<Artifact> findAll();
 
     @Select("SELECT * FROM artifacts WHERE id = #{id}")
@@ -24,6 +24,9 @@ public interface ArtifactMapper {
 
     @Delete("DELETE FROM artifacts WHERE id = #{id}")
     int deleteById(Long id);
+
+    @Update("UPDATE artifacts SET uploaded_at = NOW() WHERE id = #{id}")
+    int touchUploadedAt(Long id);
 
     @Delete("DELETE FROM artifacts WHERE file_path = #{filePath}")
     int deleteByFilePath(@Param("filePath") String filePath);

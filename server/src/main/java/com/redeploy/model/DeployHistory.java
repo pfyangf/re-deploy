@@ -24,6 +24,7 @@ public class DeployHistory {
 
     // 详情接口填充，不落库
     private String taskName;
+    private Long groupId;
     private String groupName;
     private String jenkinsBuildNumber;
     private List<Target> targets;
@@ -68,6 +69,9 @@ public class DeployHistory {
 
     public String getTaskName() { return taskName; }
     public void setTaskName(String taskName) { this.taskName = taskName; }
+
+    public Long getGroupId() { return groupId; }
+    public void setGroupId(Long groupId) { this.groupId = groupId; }
 
     public String getGroupName() { return groupName; }
     public void setGroupName(String groupName) { this.groupName = groupName; }

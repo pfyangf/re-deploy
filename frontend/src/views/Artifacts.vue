@@ -75,7 +75,7 @@ onMounted(() => {
     <section class="console-panel">
       <div class="console-toolbar">
         <el-input v-model="keyword" class="console-search" clearable placeholder="搜索文件名或 MD5" style="margin-left: 0" />
-        <span class="page-note">共 {{ artifacts.length }} 个产物</span>
+        <span class="page-note">共 {{ artifacts.length }} 个产物 · 默认保留最近 30 条</span>
       </div>
       <el-table v-loading="loading" :data="visibleArtifacts" empty-text="未找到匹配的构建产物">
         <el-table-column prop="filename" label="文件名" min-width="200">

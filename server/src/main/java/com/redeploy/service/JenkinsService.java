@@ -19,7 +19,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
@@ -27,13 +26,9 @@ import java.util.Map;
 public class JenkinsService {
 
     private static final Logger log = LoggerFactory.getLogger(JenkinsService.class);
-    private static final int MAX_RETAINED_BUILDS = 3;
 
     @Value("${redeploy.upload-dir:./data/uploads}")
     private String uploadDir;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.redeploy.repository.ArtifactMapper artifactMapper;
 
     private final RestTemplate restTemplate = new RestTemplate();
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -86,9 +81,6 @@ public class JenkinsService {
                 }
                 log.info("Downloaded artifact: {} ({} bytes)", outputFilename, outputFile.length());
 
-                // Cleanup old builds - keep only MAX_RETAINED_BUILDS
-                cleanupOldBuilds(downloadPath, safeJobName);
-
                 return outputFile;
             }
 
@@ -97,50 +89,6 @@ public class JenkinsService {
         } catch (Exception e) {
             log.error("Failed to download artifact from Jenkins", e);
             throw new RuntimeException("Failed to download artifact: " + e.getMessage(), e);
-        }
-    }
-
-    private void cleanupOldBuilds(Path downloadPath, String safeJobName) {
-        try {
-            // List all files for this job
-            File dir = downloadPath.toFile();
-            File[] files = dir.listFiles((dir1, name) -> name.startsWith(safeJobName + "-"));
-            if (files == null || files.length <= MAX_RETAINED_BUILDS) {
-                return; // No cleanup needed
-            }
-
-            // Sort by last modified time (oldest first)
-            List<File> jobFiles = new ArrayList<>();
-            for (File file : files) {
-                jobFiles.add(file);
-            }
-            jobFiles.sort(Comparator.comparingLong(File::lastModified));
-
-            // Delete oldest files until we have only MAX_RETAINED_BUILDS left
-            int filesToDelete = jobFiles.size() - MAX_RETAINED_BUILDS;
-            for (int i = 0; i < filesToDelete; i++) {
-                File fileToDelete = jobFiles.get(i);
-                String pathToDelete = fileToDelete.getAbsolutePath();
-                if (fileToDelete.delete()) {
-                    log.info("Cleaned up old Jenkins artifact: {}", fileToDelete.getName());
-                    if (artifactMapper != null) {
-                        try {
-                            artifactMapper.deleteByFilePath(pathToDelete);
-                        } catch (Exception ex) {
-                            log.warn("Failed to remove artifact DB record for {}: {}", pathToDelete, ex.getMessage());
-                        }
-                    }
-                } else {
-                    log.warn("Failed to delete old Jenkins artifact: {}", fileToDelete.getName());
-                }
-            }
-
-            log.info("Cleaned up {} old artifacts for job {}, kept {} most recent",
-                    filesToDelete, safeJobName, MAX_RETAINED_BUILDS);
-
-        } catch (Exception e) {
-            log.warn("Error cleaning up old Jenkins artifacts: {}", e.getMessage());
-            // Don't fail the download just because cleanup failed
         }
     }
 

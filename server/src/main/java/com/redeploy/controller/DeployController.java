@@ -325,6 +325,9 @@ public class DeployController {
         }
         try {
             JsonNode node = objectMapper.readTree(history.getRequestParams());
+            if (node.hasNonNull("groupId")) {
+                history.setGroupId(node.get("groupId").asLong());
+            }
             if (node.hasNonNull("groupName")) {
                 history.setGroupName(node.get("groupName").asText());
             }

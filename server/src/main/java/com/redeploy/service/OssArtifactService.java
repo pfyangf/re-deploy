@@ -9,7 +9,6 @@ import com.aliyun.oss.model.ListBucketsRequest;
 import com.aliyun.oss.ClientBuilderConfiguration;
 import com.redeploy.model.OssCredential;
 import com.redeploy.model.Task;
-import com.redeploy.repository.ArtifactMapper;
 import com.redeploy.repository.OssCredentialMapper;
 import com.redeploy.util.SshEncryptionUtils;
 import org.slf4j.Logger;
@@ -23,8 +22,6 @@ import org.springframework.stereotype.Service;
 import java.io.File;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.Arrays;
-import java.util.Comparator;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -36,7 +33,6 @@ import java.nio.file.Paths;
 public class OssArtifactService {
 
     private static final Logger log = LoggerFactory.getLogger(OssArtifactService.class);
-    private static final int MAX_RETAINED = 3;
     /** 凭证验证的整次请求上限，不重试。 */
     private static final int TEST_TIMEOUT_MS = 30_000;
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS");
@@ -49,9 +45,6 @@ public class OssArtifactService {
 
     @Autowired
     private SshEncryptionUtils sshEncryptionUtils;
-
-    @Autowired(required = false)
-    private ArtifactMapper artifactMapper;
 
     /**
      * 用列举 Bucket 校验 Endpoint 和 AccessKey。密钥能通过签名即视为配置正确；
@@ -118,7 +111,6 @@ public class OssArtifactService {
             } finally {
                 client.shutdown();
             }
-            cleanupOldFiles(dir);
             log.info("OSS artifact downloaded: {} ({} bytes)", output.getName(), output.length());
             return output;
         } catch (RuntimeException e) {
@@ -228,33 +220,6 @@ public class OssArtifactService {
             case "SignatureDoesNotMatch" -> "AccessKey Secret 不正确";
             default -> "从阿里云 OSS 下载失败" + (code.isEmpty() ? "" : ": " + code);
         };
-    }
-
-    private void cleanupOldFiles(Path dir) {
-        try {
-            File[] files = dir.toFile().listFiles(File::isFile);
-            if (files == null || files.length <= MAX_RETAINED) return;
-            Arrays.sort(files, Comparator.comparingLong(File::lastModified));
-            int extra = files.length - MAX_RETAINED;
-            for (int i = 0; i < extra; i++) {
-                File old = files[i];
-                String path = old.getAbsolutePath();
-                if (!old.delete()) {
-                    log.warn("Failed to delete old OSS artifact: {}", old.getName());
-                    continue;
-                }
-                log.info("Cleaned up old OSS artifact: {}", old.getName());
-                if (artifactMapper != null) {
-                    try {
-                        artifactMapper.deleteByFilePath(path);
-                    } catch (Exception ex) {
-                        log.warn("Failed to remove artifact DB record for {}: {}", path, ex.getMessage());
-                    }
-                }
-            }
-        } catch (Exception e) {
-            log.warn("Error cleaning up old OSS artifacts: {}", e.getMessage());
-        }
     }
 
     private static void deleteQuietly(File file) {

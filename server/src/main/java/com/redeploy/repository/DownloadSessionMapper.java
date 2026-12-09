@@ -66,7 +66,10 @@ public interface DownloadSessionMapper {
             "WHERE status IN ('PENDING','DOWNLOADING') AND updated_at < #{cutoff}")
     int markStaleDownloadingAsFailed(@Param("cutoff") LocalDateTime cutoff);
 
-    /** 清理 30 天前已成功的 */
-    @Delete("DELETE FROM download_session WHERE status='SUCCESS' AND created_at < #{cutoff}")
-    int deleteSuccessOlderThan(@Param("cutoff") LocalDateTime cutoff);
+    /** 超出保留条数的历史会话（保留最近 keep 条，进行中的不返回） */
+    @Select("SELECT * FROM download_session " +
+            "WHERE status NOT IN ('PENDING','DOWNLOADING') " +
+            "  AND id NOT IN (SELECT id FROM (SELECT id FROM download_session ORDER BY id DESC LIMIT #{keep}) t) " +
+            "ORDER BY id DESC")
+    List<DownloadSession> listBeyondLatest(@Param("keep") int keep);
 }

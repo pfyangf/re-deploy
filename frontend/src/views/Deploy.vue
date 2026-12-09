@@ -1,11 +1,12 @@
 <script setup>
 import { onMounted, ref, computed, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import api from '../api/client'
 import { ElMessage } from 'element-plus'
 import { Promotion, Refresh } from '@element-plus/icons-vue'
 import { saveDeployRecord, getDeployHistoryByTaskIds } from '../utils/deployHistory'
 
+const route = useRoute()
 const router = useRouter()
 const tasks = ref([])
 const servers = ref([])
@@ -23,6 +24,8 @@ const form = ref({
 })
 
 const deployHistory = ref([])
+const serverKeyword = ref('')
+const prefillNotice = ref('')
 
 const buildHistoryVisible = ref(false)
 const buildHistoryLoading = ref(false)
@@ -65,10 +68,15 @@ function getGroupName(groupId) {
   return g ? g.name : '默认分组'
 }
 
+const filteredServers = computed(() => {
+  const q = serverKeyword.value.trim().toLowerCase()
+  if (!q) return servers.value
+  return servers.value.filter(s => `${s.name || ''} ${s.host || ''}`.toLowerCase().includes(q))
+})
+
 const groupedServers = computed(() => {
   const grouped = {}
-  if (!servers.value.length) return grouped
-  servers.value.forEach(s => {
+  filteredServers.value.forEach(s => {
     const gid = s.groupId || 0
     if (!grouped[gid]) grouped[gid] = []
     grouped[gid].push(s)
@@ -102,11 +110,6 @@ async function loadTasksAndServers() {
   } finally {
     loading.value = false
   }
-}
-
-async function loadData() {
-  await loadGroups()
-  await loadTasksAndServers()
 }
 
 function onGroupChange() {
@@ -242,8 +245,11 @@ async function handleSubmit() {
   }
 }
 
-onMounted(() => {
-  loadData()
+onMounted(async () => {
+  await loadGroups()
+  await applyRouteGroup()
+  await loadTasksAndServers()
+  await applyRoutePrefill()
 })
 
 watch(() => tasks.value, () => {
@@ -270,6 +276,27 @@ const onlineSelectedCount = computed(() =>
   selectedServers.value.filter(s => s.status === 'online').length
 )
 
+const offlineSelected = computed(() =>
+  selectedServers.value.filter(s => s.status !== 'online')
+)
+
+function removeServer(id) {
+  form.value.serverIds = form.value.serverIds.filter(x => x !== id)
+}
+
+function isGroupAllSelected(groupServers) {
+  return groupServers.length > 0 && groupServers.every(s => form.value.serverIds.includes(s.id))
+}
+
+function toggleGroup(groupServers) {
+  const ids = groupServers.map(s => s.id)
+  if (isGroupAllSelected(groupServers)) {
+    form.value.serverIds = form.value.serverIds.filter(id => !ids.includes(id))
+  } else {
+    form.value.serverIds = [...new Set([...form.value.serverIds, ...ids])]
+  }
+}
+
 function selectOnlineServers() {
   form.value.serverIds = servers.value
     .filter(s => s.status === 'online')
@@ -279,6 +306,61 @@ function selectOnlineServers() {
 function clearSelectedServers() {
   form.value.serverIds = []
 }
+
+function queryValue(value) {
+  return Array.isArray(value) ? (value[0] || '') : (value || '')
+}
+
+// 历史部署带出的分组：优先用 groupId，老记录没有 groupId 时按分组名匹配
+async function applyRouteGroup() {
+  if (!route.query.taskId) return
+  const rawId = queryValue(route.query.groupId)
+  if (rawId) {
+    const id = Number(rawId)
+    if (groups.value.some(g => g.id === id)) {
+      selectedGroupId.value = id
+      return
+    }
+  }
+  const name = String(queryValue(route.query.groupName))
+  if (name && name !== '全部分组') {
+    const matched = groups.value.find(g => g.name === name)
+    if (matched) selectedGroupId.value = matched.id
+  }
+}
+
+// 从部署历史「重新部署」跳转过来时，把上次的参数带进表单，用户确认或修改后再提交
+async function applyRoutePrefill() {
+  if (!route.query.taskId) return
+  const taskId = Number(queryValue(route.query.taskId))
+  let task = tasks.value.find(t => t.id === taskId)
+  // 历史分组与任务对不上时退回「全部分组」，保证任务和服务器仍能带出来
+  if (!task && selectedGroupId.value !== null) {
+    selectedGroupId.value = null
+    await loadTasksAndServers()
+    task = tasks.value.find(t => t.id === taskId)
+  }
+  if (!task) {
+    ElMessage.warning('历史记录中的任务已不存在，未带出参数')
+    router.replace({ path: '/deploy' })
+    return
+  }
+  const requestedIds = String(queryValue(route.query.serverIds))
+    .split(',')
+    .map(Number)
+    .filter(Boolean)
+  const serverIds = requestedIds.filter(id => servers.value.some(s => s.id === id))
+  form.value.taskId = taskId
+  form.value.serverIds = serverIds
+  form.value.version = String(queryValue(route.query.version))
+  form.value.jenkinsBuildNumber = String(queryValue(route.query.buildNumber))
+  const from = queryValue(route.query.from)
+  const missing = requestedIds.length - serverIds.length
+  prefillNotice.value = `已从部署记录${from ? ' #' + from + ' ' : ''}带出上次参数，请确认或修改后发起部署`
+    + (missing > 0 ? `（${missing} 台历史服务器不在当前分组或已不存在，已自动忽略）` : '')
+  ElMessage.success('已带出上次部署参数')
+  router.replace({ path: '/deploy' })
+}
 </script>
 
 <template>
@@ -286,6 +368,11 @@ function clearSelectedServers() {
     <div class="page-toolbar">
       <h2 class="page-title">新建部署</h2>
       <span class="page-note">选择目标、任务和版本后发起</span>
+    </div>
+
+    <div v-if="prefillNotice" class="prefill-banner">
+      <span>{{ prefillNotice }}</span>
+      <button type="button" class="text-btn" @click="prefillNotice = ''">知道了</button>
     </div>
 
     <div v-if="deployHistory.length" class="quick-fill">
@@ -307,7 +394,7 @@ function clearSelectedServers() {
         <section class="step-panel">
           <header class="step-head">
             <h3><span class="step-no">01</span>选择目标</h3>
-            <span>先定分组，再勾选服务器</span>
+            <span class="step-count">已选 <b>{{ form.serverIds.length }}</b> 台</span>
           </header>
           <div class="step-body">
             <div class="group-grid">
@@ -331,29 +418,51 @@ function clearSelectedServers() {
             </div>
 
             <div class="pick-toolbar">
-              <span>已选 <b>{{ form.serverIds.length }}</b> 台<span v-if="onlineSelectedCount"> · {{ onlineSelectedCount }} 在线</span></span>
+              <el-input
+                v-model="serverKeyword"
+                class="server-filter"
+                size="small"
+                clearable
+                placeholder="筛选服务器名称或 IP"
+              />
               <span class="pick-actions">
                 <button type="button" class="text-btn" @click="selectOnlineServers">全选在线</button>
                 <button type="button" class="text-btn" @click="clearSelectedServers">清空</button>
               </span>
             </div>
 
-            <div v-if="servers.length" class="server-pick">
-              <template v-if="isAllGroups">
-                <div v-for="(groupServers, gid) in groupedServers" :key="gid" class="pick-group">
-                  <div class="pick-group-name">{{ getGroupName(parseInt(gid)) }}</div>
-                  <label v-for="server in groupServers" :key="server.id" class="check-row">
-                    <input v-model="form.serverIds" type="checkbox" :value="server.id">
-                    <span class="check-name">{{ server.name }}</span>
-                    <span class="check-meta font-mono">{{ server.host }}:{{ server.port }}</span>
-                    <span :class="server.status === 'online' ? 'rd-status rd-ok' : 'rd-status rd-off'">
-                      {{ server.status === 'online' ? '在线' : '离线' }}
-                    </span>
-                  </label>
+            <div v-if="selectedServers.length" class="selected-summary">
+              <span class="selected-summary-label">
+                已选 {{ form.serverIds.length }} 台<span v-if="onlineSelectedCount"> · {{ onlineSelectedCount }} 在线</span>
+              </span>
+              <button
+                v-for="server in selectedServers"
+                :key="server.id"
+                type="button"
+                class="selected-chip"
+                :class="{ 'is-offline': server.status !== 'online' }"
+                :title="`移除 ${server.name}`"
+                @click="removeServer(server.id)"
+              >
+                {{ server.name }}
+                <span class="selected-chip-x">×</span>
+              </button>
+            </div>
+
+            <div v-if="filteredServers.length" class="server-pick">
+              <div v-for="(groupServers, gid) in groupedServers" :key="gid" class="pick-group">
+                <div class="pick-group-name">
+                  <span>{{ getGroupName(parseInt(gid)) }} · {{ groupServers.length }} 台</span>
+                  <button type="button" class="text-btn" @click="toggleGroup(groupServers)">
+                    {{ isGroupAllSelected(groupServers) ? '取消本组' : '全选本组' }}
+                  </button>
                 </div>
-              </template>
-              <template v-else>
-                <label v-for="server in servers" :key="server.id" class="check-row">
+                <label
+                  v-for="server in groupServers"
+                  :key="server.id"
+                  class="check-row"
+                  :class="{ 'is-checked': form.serverIds.includes(server.id) }"
+                >
                   <input v-model="form.serverIds" type="checkbox" :value="server.id">
                   <span class="check-name">{{ server.name }}</span>
                   <span class="check-meta font-mono">{{ server.host }}:{{ server.port }}</span>
@@ -361,8 +470,9 @@ function clearSelectedServers() {
                     {{ server.status === 'online' ? '在线' : '离线' }}
                   </span>
                 </label>
-              </template>
+              </div>
             </div>
+            <p v-else-if="servers.length" class="empty-note">没有匹配「{{ serverKeyword }}」的服务器</p>
             <p v-else class="empty-note">当前分组没有服务器</p>
           </div>
         </section>
@@ -370,7 +480,7 @@ function clearSelectedServers() {
         <section class="step-panel">
           <header class="step-head">
             <h3><span class="step-no">02</span>选择任务</h3>
-            <span>使用已保存的任务模板</span>
+            <span class="step-count">{{ selectedTask ? '已选：' + selectedTask.name : '未选择任务' }}</span>
           </header>
           <div class="step-body">
             <div v-if="tasks.length" class="task-pick">
@@ -449,12 +559,21 @@ function clearSelectedServers() {
         </header>
         <div class="step-body">
           <dl class="kv">
-            <div><dt>分组</dt><dd>{{ getGroupName(selectedGroupId) }}</dd></div>
+            <div><dt>分组</dt><dd>{{ selectedGroupId === null ? '全部分组' : getGroupName(selectedGroupId) }}</dd></div>
             <div><dt>任务</dt><dd>{{ selectedTask ? selectedTask.name : '未选择' }}</dd></div>
             <div><dt>目标</dt><dd>{{ form.serverIds.length ? form.serverIds.length + ' 台服务器' : '尚未选择' }}</dd></div>
             <div><dt>版本</dt><dd class="font-mono">{{ form.version || '—' }}</dd></div>
             <div v-if="showJenkinsBuildNumber"><dt>构建号</dt><dd class="font-mono">{{ form.jenkinsBuildNumber || '—' }}</dd></div>
           </dl>
+          <ul v-if="selectedServers.length" class="aside-targets">
+            <li v-for="server in selectedServers" :key="server.id">
+              <span>{{ server.name }}</span>
+              <span class="font-mono aside-target-host">{{ server.host }}</span>
+            </li>
+          </ul>
+          <p v-if="offlineSelected.length" class="aside-warning">
+            已选中 {{ offlineSelected.length }} 台离线服务器，提交时会被在线预检拦下。
+          </p>
           <p class="aside-note">
             {{ form.serverIds.length && form.taskId ? '提交后跳转到部署历史，可查看各机器日志。' : '请先选择任务，并至少勾选一台服务器。' }}
           </p>
@@ -474,6 +593,20 @@ function clearSelectedServers() {
 </template>
 
 <style scoped>
+.prefill-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 14px;
+  border: 1px solid var(--el-border-color);
+  border-radius: 6px;
+  background: var(--el-fill-color-light);
+  box-shadow: inset 3px 0 0 var(--el-text-color-primary);
+  font-size: 12.5px;
+  color: var(--el-text-color-regular);
+}
+
 .quick-fill {
   display: flex;
   align-items: center;
@@ -531,6 +664,11 @@ function clearSelectedServers() {
   font-weight: 500;
 }
 
+.step-count b {
+  color: var(--el-text-color-primary);
+  font-size: 13px;
+}
+
 .step-no {
   font-family: var(--el-font-family-mono);
   letter-spacing: 0.04em;
@@ -550,16 +688,35 @@ function clearSelectedServers() {
 .choice-row {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  padding: 9px 10px;
+  gap: 9px;
+  padding: 10px;
   border: 1px solid var(--el-border-color);
   border-radius: 5px;
   cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
+}
+
+.choice-row:hover {
+  border-color: var(--el-text-color-secondary);
+}
+
+.choice-row input[type='radio'] {
+  width: 16px;
+  height: 16px;
+  margin: 1px 0 0;
+  accent-color: var(--el-text-color-primary);
+  cursor: pointer;
+  flex: 0 0 16px;
 }
 
 .choice-row.is-selected {
-  border-color: #9bb6d8;
+  border-color: var(--el-text-color-primary);
   background: var(--el-fill-color-light);
+  box-shadow: inset 3px 0 0 var(--el-text-color-primary);
+}
+
+.choice-row.is-selected .choice-name {
+  color: var(--el-text-color-primary);
 }
 
 .choice-name {
@@ -577,7 +734,6 @@ function clearSelectedServers() {
 
 .pick-toolbar {
   display: flex;
-  justify-content: space-between;
   align-items: center;
   gap: 8px;
   margin-top: 12px;
@@ -585,43 +741,149 @@ function clearSelectedServers() {
   color: var(--el-text-color-secondary);
 }
 
+.server-filter {
+  width: 220px;
+  flex: 0 1 auto;
+}
+
 .pick-actions {
   display: flex;
   gap: 8px;
+  margin-left: auto;
 }
 
 .text-btn {
   border: none;
   background: none;
-  padding: 0;
+  padding: 2px 2px;
   color: var(--el-text-color-regular);
   cursor: pointer;
   font-size: 11.5px;
+}
+
+.text-btn:hover {
+  color: var(--el-text-color-primary);
+  text-decoration: underline;
+}
+
+.selected-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px dashed var(--el-border-color);
+  border-radius: 5px;
+  background: var(--el-fill-color-lighter, var(--el-fill-color-light));
+  max-height: 96px;
+  overflow: auto;
+}
+
+.selected-summary-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--el-text-color-regular);
+  margin-right: 2px;
+}
+
+.selected-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 7px;
+  border: 1px solid var(--el-text-color-primary);
+  border-radius: 4px;
+  background: var(--el-bg-color);
+  color: var(--el-text-color-primary);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.selected-chip:hover {
+  background: var(--el-fill-color-light);
+}
+
+.selected-chip-x {
+  font-size: 13px;
+  line-height: 1;
+  color: var(--el-text-color-secondary);
+}
+
+.selected-chip:hover .selected-chip-x {
+  color: var(--el-text-color-primary);
+}
+
+.selected-chip.is-offline {
+  border-style: dashed;
+  color: var(--el-text-color-secondary);
+}
+
+.pick-group-name .text-btn {
+  padding: 2px 7px;
+  border: 1px solid var(--el-border-color);
+  border-radius: 4px;
+  background: var(--el-bg-color);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.pick-group-name .text-btn:hover {
+  border-color: var(--el-text-color-primary);
+  color: var(--el-text-color-primary);
+  text-decoration: none;
 }
 
 .server-pick {
   margin-top: 8px;
   border: 1px solid var(--el-border-color);
   border-radius: 5px;
-  max-height: 260px;
+  max-height: 320px;
   overflow: auto;
 }
 
 .pick-group-name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding: 6px 10px;
   font-size: 11px;
   color: var(--el-text-color-secondary);
   background: var(--el-fill-color-light);
+  position: sticky;
+  top: 0;
+  z-index: 1;
 }
 
 .check-row {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) minmax(0, 1.2fr) auto;
+  grid-template-columns: 16px minmax(0, 1fr) minmax(0, 1.1fr) auto;
   align-items: center;
-  gap: 8px;
-  padding: 7px 10px;
+  gap: 9px;
+  padding: 8px 10px;
   border-top: 1px solid var(--el-border-color);
-  font-size: 12.5px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background-color 0.15s, box-shadow 0.15s;
+}
+
+.check-row:hover {
+  background: var(--el-fill-color-lighter, var(--el-fill-color-light));
+}
+
+.check-row.is-checked {
+  background: var(--el-fill-color-light);
+  box-shadow: inset 3px 0 0 var(--el-text-color-primary);
+}
+
+.check-row input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--el-text-color-primary);
+  cursor: pointer;
 }
 
 .check-name {
@@ -674,6 +936,45 @@ function clearSelectedServers() {
   text-align: right;
 }
 
+.aside-targets {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  max-height: 180px;
+  overflow: auto;
+  border: 1px solid var(--el-border-color);
+  border-radius: 5px;
+}
+
+.aside-targets li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--el-border-color);
+  font-size: 12px;
+}
+
+.aside-targets li:last-child {
+  border-bottom: 0;
+}
+
+.aside-target-host {
+  color: var(--el-text-color-secondary);
+  font-size: 11.5px;
+}
+
+.aside-warning {
+  margin: 8px 0 0;
+  padding: 7px 9px;
+  border: 1px solid var(--el-color-danger-light-7, var(--el-border-color));
+  border-radius: 4px;
+  background: var(--el-color-danger-light-9, var(--el-fill-color-light));
+  color: var(--el-color-danger);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
 .aside-note {
   margin: 12px 0;
   font-size: 11.5px;
@@ -701,6 +1002,18 @@ function clearSelectedServers() {
 
   .deploy-aside {
     position: static;
+  }
+
+  .pick-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .server-filter {
+    width: 100%;
+  }
+
+  .pick-actions {
+    margin-left: 0;
   }
 }
 

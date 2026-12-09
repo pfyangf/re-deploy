@@ -2,8 +2,11 @@ package com.redeploy.service;
 
 import com.redeploy.model.Artifact;
 import com.redeploy.repository.ArtifactMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import java.io.File;
@@ -13,16 +16,22 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.List;
 import java.util.Optional;
 
 @Service
 public class ArtifactService {
+
+    private static final Logger log = LoggerFactory.getLogger(ArtifactService.class);
 
     @Autowired
     private ArtifactMapper artifactMapper;
 
     @Value("${redeploy.upload-dir:./data/uploads}")
     private String uploadDir;
+
+    @Value("${redeploy.artifact.retention-count:30}")
+    private int retentionCount;
 
     public Artifact storeArtifact(MultipartFile file) throws IOException {
         Path uploadPath = Paths.get(uploadDir);
@@ -66,6 +75,8 @@ public class ArtifactService {
             String absPath = file.getAbsolutePath();
             Optional<Artifact> existing = artifactMapper.findByFilePath(absPath);
             if (existing.isPresent()) {
+                // 重新下载同一个产物时刷新排序时间，避免刚登记就被保留策略当成旧产物删掉
+                artifactMapper.touchUploadedAt(existing.get().getId());
                 return existing.get();
             }
             Artifact artifact = new Artifact();
@@ -79,6 +90,33 @@ public class ArtifactService {
             // Don't fail deployment because of DB registration
             return null;
         }
+    }
+
+    /**
+     * 只保留最近 retentionCount 条构建产物，更早的记录和文件一起删除。
+     * 部署登记产物后立即调用；另每天凌晨兜底清理一次。
+     */
+    public void pruneToLatest() {
+        try {
+            List<Artifact> all = artifactMapper.findAll();
+            int removed = 0;
+            for (int i = retentionCount; i < all.size(); i++) {
+                Artifact artifact = all.get(i);
+                deleteArtifactFile(artifact);
+                artifactMapper.deleteById(artifact.getId());
+                removed++;
+            }
+            if (removed > 0) {
+                log.info("构建产物清理完成: 保留最近 {} 条，删除 {} 条（含文件）", retentionCount, removed);
+            }
+        } catch (Exception e) {
+            log.warn("构建产物清理失败: {}", e.getMessage());
+        }
+    }
+
+    @Scheduled(cron = "0 30 3 * * ?")
+    public void scheduledPrune() {
+        pruneToLatest();
     }
 
     private String calculateMD5(Path filePath) throws IOException {

@@ -247,6 +247,7 @@ onUnmounted(() => {
     <div class="page-toolbar">
       <h2 class="page-title">远端下载</h2>
       <div class="toolbar-actions">
+        <span class="page-note">默认保留最近 30 条</span>
         <el-button :icon="Refresh" @click="loadSessions">刷新</el-button>
         <el-button type="primary" :icon="Plus" @click="openTrigger">触发下载</el-button>
       </div>

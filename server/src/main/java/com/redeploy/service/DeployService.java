@@ -78,6 +78,7 @@ public class DeployService {
                 preferredArtifactName = OssLocations.fileName(task.getOssObjectKey());
                 log.info("OSS artifact downloaded: {}", downloadedArtifact.getAbsolutePath());
                 artifactService.registerArtifact(downloadedArtifact);
+                artifactService.pruneToLatest();
             } catch (RuntimeException e) {
                 failBeforeFanout(history, task, servers, "oss",
                         "从阿里云 OSS 下载构建物失败: " + e.getMessage(),
@@ -106,6 +107,7 @@ public class DeployService {
                 artifactOrigin = "Jenkins";
                 log.info("Jenkins artifact downloaded: {}", downloadedArtifact.getAbsolutePath());
                 artifactService.registerArtifact(downloadedArtifact);
+                artifactService.pruneToLatest();
             } catch (RuntimeException e) {
                 failBeforeFanout(history, task, servers, "jenkins",
                         "Failed to download artifact from Jenkins: " + e.getMessage(),

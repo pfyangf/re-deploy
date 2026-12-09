@@ -1,7 +1,11 @@
 <script setup>
 import { onMounted, ref, computed } from 'vue'
+import { useRouter } from 'vue-router'
 import api from '../api/client'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { RefreshRight } from '@element-plus/icons-vue'
+
+const router = useRouter()
 
 const history = ref([])
 const loading = ref(false)
@@ -149,6 +153,27 @@ async function viewDetail(item) {
   }
 }
 
+// 把选中记录的分组、任务、服务器、版本、构建号带到部署页，由用户确认或修改后再发起
+function redeploy() {
+  const detail = detailData.value
+  if (!detail || !detail.taskId) return
+  const serverIds = (detail.targets || [])
+    .map(target => target.id)
+    .filter(Boolean)
+  router.push({
+    path: '/deploy',
+    query: {
+      from: detail.id,
+      taskId: detail.taskId,
+      groupId: detail.groupId ?? '',
+      groupName: detail.groupName || '',
+      serverIds: serverIds.join(','),
+      version: detail.version || '',
+      buildNumber: detail.jenkinsBuildNumber || ''
+    }
+  })
+}
+
 onMounted(() => {
   loadHistory()
 })
@@ -229,7 +254,18 @@ onMounted(() => {
       <aside class="step-panel history-detail" v-loading="detailLoading">
         <header class="step-head">
           <h3>日志详情</h3>
-          <span v-if="detailData" :class="statusClass(detailData.status)">{{ getStatusText(detailData.status) }}</span>
+          <div class="detail-actions">
+            <span v-if="detailData" :class="statusClass(detailData.status)">{{ getStatusText(detailData.status) }}</span>
+            <el-button
+              v-if="detailData && detailData.taskId"
+              type="primary"
+              size="small"
+              :icon="RefreshRight"
+              @click="redeploy"
+            >
+              重新部署
+            </el-button>
+          </div>
         </header>
         <div v-if="detailData" class="step-body">
           <dl class="kv">
@@ -323,6 +359,12 @@ onMounted(() => {
   margin: 0;
   font-size: 13px;
   font-weight: 600;
+}
+
+.detail-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .step-body {

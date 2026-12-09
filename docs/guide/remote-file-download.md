@@ -95,8 +95,8 @@ download:
 ## 6. 清理策略
 
 - **每 10 分钟**：扫 `status IN (PENDING, DOWNLOADING) AND updated_at < NOW() - 1h` 标 FAILED（崩溃恢复）
-- **每天 04:00**：删除 `status='SUCCESS' AND created_at < NOW() - 30d` 的记录 + 落盘文件
-- 保留天数可由 `REDEPLOY_DOWNLOAD_RETENTION_DAYS` 调整
+- **只保留最近 30 条**：每次下载成功后立即清理 + 每天 04:00 兜底，更早的记录连同落盘文件一起删除
+- 保留条数可由 `REDEPLOY_DOWNLOAD_RETENTION_COUNT` 调整
 - 手工清理：直接调 `DELETE /api/downloads/{id}`
 
 ## 7. 故障排查

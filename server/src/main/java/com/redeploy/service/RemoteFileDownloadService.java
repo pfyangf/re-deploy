@@ -52,6 +52,7 @@ public class RemoteFileDownloadService {
     @Autowired private DownloadSessionMapper downloadMapper;
     @Autowired private ServerMapper serverMapper;
     @Autowired private AgentHttp agentHttp;
+    @Autowired private DownloadSessionCleanupTask cleanupTask;
 
     /**
      * 自注入代理：@Async 只在经过 Spring 代理调用时生效，类内直接调用 runDownload()
@@ -187,6 +188,9 @@ public class RemoteFileDownloadService {
 
             // 通知 agent 完成（清理它那边的 session）
             notifyAgentComplete(host, port, token, agentDownloadId);
+
+            // 只保留最近 N 条下载记录，超出部分连同文件删除
+            cleanupTask.pruneToLatest();
         } catch (Exception e) {
             log.error("下载失败 session={}", sessionId, e);
             // 清理落盘的部分文件
