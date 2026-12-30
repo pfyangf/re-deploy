@@ -25,6 +25,7 @@ export function saveDeployRecord(record) {
     serverIds: [...record.serverIds],
     version: record.version || '',
     jenkinsBuildNumber: record.jenkinsBuildNumber || '',
+    resumeUpload: record.resumeUpload === true,
     timestamp: Date.now()
   }
 

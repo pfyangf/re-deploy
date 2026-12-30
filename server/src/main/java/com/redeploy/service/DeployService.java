@@ -329,7 +329,7 @@ public class DeployService {
 
                 boolean uploaded = fileTransferService.uploadFileToAgent(
                         server.getHost(), server.getPort(), server.getAgentToken(),
-                        artifact, filename
+                        artifact, filename, Boolean.TRUE.equals(history.getResumeUpload())
                 );
 
                 if (!uploaded) {

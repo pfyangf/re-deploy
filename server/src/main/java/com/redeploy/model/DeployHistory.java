@@ -27,6 +27,7 @@ public class DeployHistory {
     private Long groupId;
     private String groupName;
     private String jenkinsBuildNumber;
+    private Boolean resumeUpload;
     private List<Target> targets;
 
     public DeployHistory() {}
@@ -78,6 +79,10 @@ public class DeployHistory {
 
     public String getJenkinsBuildNumber() { return jenkinsBuildNumber; }
     public void setJenkinsBuildNumber(String jenkinsBuildNumber) { this.jenkinsBuildNumber = jenkinsBuildNumber; }
+
+    /** 发起部署时是否勾选断点续传（来自 request_params 快照）。 */
+    public Boolean getResumeUpload() { return resumeUpload; }
+    public void setResumeUpload(Boolean resumeUpload) { this.resumeUpload = resumeUpload; }
 
     public List<Target> getTargets() { return targets; }
     public void setTargets(List<Target> targets) { this.targets = targets; }

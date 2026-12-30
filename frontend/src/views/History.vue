@@ -169,7 +169,8 @@ function redeploy() {
       groupName: detail.groupName || '',
       serverIds: serverIds.join(','),
       version: detail.version || '',
-      buildNumber: detail.jenkinsBuildNumber || ''
+      buildNumber: detail.jenkinsBuildNumber || '',
+      resumeUpload: detail.resumeUpload === true ? 'true' : 'false'
     }
   })
 }
@@ -232,6 +233,14 @@ onMounted(() => {
               {{ row.taskName || (row.taskId ? '任务#' + row.taskId : '-') }}
             </template>
           </el-table-column>
+          <el-table-column label="分组" min-width="100">
+            <template #default="{ row }">{{ row.groupName || '—' }}</template>
+          </el-table-column>
+          <el-table-column label="断点续传" width="90">
+            <template #default="{ row }">
+              {{ row.resumeUpload === true ? '是' : row.resumeUpload === false ? '否' : '—' }}
+            </template>
+          </el-table-column>
           <el-table-column label="版本" min-width="110">
             <template #default="{ row }">
               <span class="font-mono">{{ row.version || '-' }}</span>
@@ -273,6 +282,10 @@ onMounted(() => {
             <div><dt>任务</dt><dd>{{ detailData.taskName || (detailData.taskId ? '任务#' + detailData.taskId : '—') }}</dd></div>
             <div><dt>目标</dt><dd>{{ targetSummary }}</dd></div>
             <div><dt>版本</dt><dd class="font-mono">{{ detailData.version || '—' }}</dd></div>
+            <div>
+              <dt>断点续传</dt>
+              <dd>{{ detailData.resumeUpload === true ? '是' : detailData.resumeUpload === false ? '否' : '—' }}</dd>
+            </div>
             <div v-if="detailData.jenkinsBuildNumber"><dt>构建号</dt><dd class="font-mono">#{{ String(detailData.jenkinsBuildNumber).replace(/^#/, '') }}</dd></div>
             <div><dt>开始</dt><dd>{{ detailData.startedAt ? new Date(detailData.startedAt).toLocaleString() : '—' }}</dd></div>
             <div><dt>完成</dt><dd>{{ detailData.completedAt ? new Date(detailData.completedAt).toLocaleString() : '—' }}</dd></div>

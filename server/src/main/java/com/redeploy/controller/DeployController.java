@@ -105,6 +105,7 @@ public class DeployController {
             }
         }
         history.setVersion(version);
+        history.setResumeUpload(Boolean.TRUE.equals(request.getResumeUpload()));
         history.setRequestParams(snapshotRequest(request, task, servers));
         // 先落 pending：部署在专用线程池中按系统设置的并发数执行，超出的任务排队等待
         history.setStatus("pending");
@@ -144,16 +145,9 @@ public class DeployController {
         List<DeployHistory> list = (status != null)
                 ? deployHistoryMapper.findByStatus(status)
                 : deployHistoryMapper.findAllOrderByCreatedAtDesc();
-        // Populate task name for UI display
-        java.util.Map<Long, String> taskNameCache = new java.util.HashMap<>();
+        // 补全任务名、分组、断点续传等展示字段（列表里可直接显示）
         for (DeployHistory h : list) {
-            if (h.getTaskId() == null) continue;
-            String name = taskNameCache.get(h.getTaskId());
-            if (name == null) {
-                name = taskMapper.findById(h.getTaskId()).map(Task::getName).orElse(null);
-                taskNameCache.put(h.getTaskId(), name);
-            }
-            h.setTaskName(name);
+            fillDeployContext(h);
         }
         return list;
     }
@@ -274,6 +268,7 @@ public class DeployController {
             }
         }
         snap.put("jenkinsBuildNumber", buildNumber);
+        snap.put("resumeUpload", Boolean.TRUE.equals(request.getResumeUpload()));
         List<Map<String, Object>> targets = new ArrayList<>();
         for (Server server : servers) {
             Map<String, Object> target = new LinkedHashMap<>();
@@ -327,6 +322,9 @@ public class DeployController {
             JsonNode node = objectMapper.readTree(history.getRequestParams());
             if (node.hasNonNull("groupId")) {
                 history.setGroupId(node.get("groupId").asLong());
+            }
+            if (node.hasNonNull("resumeUpload")) {
+                history.setResumeUpload(node.get("resumeUpload").asBoolean());
             }
             if (node.hasNonNull("groupName")) {
                 history.setGroupName(node.get("groupName").asText());
@@ -416,6 +414,7 @@ public class DeployController {
         private String version;
         private Long groupId;
         private Map<String, String> params;
+        private Boolean resumeUpload;
 
         public Long getTaskId() { return taskId; }
         public void setTaskId(Long taskId) { this.taskId = taskId; }
@@ -427,5 +426,7 @@ public class DeployController {
         public void setGroupId(Long groupId) { this.groupId = groupId; }
         public Map<String, String> getParams() { return params; }
         public void setParams(Map<String, String> params) { this.params = params; }
+        public Boolean getResumeUpload() { return resumeUpload; }
+        public void setResumeUpload(Boolean resumeUpload) { this.resumeUpload = resumeUpload; }
     }
 }

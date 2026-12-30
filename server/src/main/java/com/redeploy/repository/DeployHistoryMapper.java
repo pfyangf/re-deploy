@@ -10,13 +10,13 @@ import java.util.Optional;
 public interface DeployHistoryMapper {
 
     // 列表查询排除 detail_logs 大字段
-    @Select("SELECT id, task_id, server_ids, version, status, started_at, completed_at, error_message, logs, created_at FROM deploy_history ORDER BY created_at DESC")
+    @Select("SELECT id, task_id, server_ids, version, status, started_at, completed_at, error_message, logs, request_params, created_at FROM deploy_history ORDER BY created_at DESC")
     List<DeployHistory> findAllOrderByCreatedAtDesc();
 
     @Select("SELECT id, task_id, server_ids, version, status, started_at, completed_at, error_message, logs, created_at FROM deploy_history WHERE id = #{id}")
     Optional<DeployHistory> findById(Long id);
 
-    @Select("SELECT id, task_id, server_ids, version, status, started_at, completed_at, error_message, logs, created_at FROM deploy_history WHERE status = #{status}")
+    @Select("SELECT id, task_id, server_ids, version, status, started_at, completed_at, error_message, logs, request_params, created_at FROM deploy_history WHERE status = #{status}")
     List<DeployHistory> findByStatus(@Param("status") String status);
 
     @Select("SELECT id, task_id, server_ids, version, status, started_at, completed_at, error_message, logs, created_at FROM deploy_history WHERE task_id = #{taskId}")

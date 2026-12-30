@@ -20,7 +20,8 @@ const form = ref({
   taskId: '',
   serverIds: [],
   version: '',
-  jenkinsBuildNumber: ''
+  jenkinsBuildNumber: '',
+  resumeUpload: false
 })
 
 const deployHistory = ref([])
@@ -146,6 +147,7 @@ function applyHistoryRecord(record) {
   form.value.serverIds = [...record.serverIds]
   form.value.version = record.version || ''
   form.value.jenkinsBuildNumber = record.jenkinsBuildNumber || ''
+  form.value.resumeUpload = !!record.resumeUpload
 }
 
 function formatRelativeTime(timestamp) {
@@ -215,7 +217,8 @@ async function handleSubmit() {
       groupName: getGroupName(selectedGroupId.value),
       serverIds: form.value.serverIds,
       version: form.value.version,
-      jenkinsBuildNumber: form.value.jenkinsBuildNumber
+      jenkinsBuildNumber: form.value.jenkinsBuildNumber,
+      resumeUpload: !!form.value.resumeUpload
     })
 
     const requestData = {
@@ -223,7 +226,8 @@ async function handleSubmit() {
       serverIds: form.value.serverIds,
       version: form.value.version,
       groupId: selectedGroupId.value,
-      params: {}
+      params: {},
+      resumeUpload: !!form.value.resumeUpload
     }
     // Add jenkins build number to params if present
     if (form.value.jenkinsBuildNumber) {
@@ -354,6 +358,7 @@ async function applyRoutePrefill() {
   form.value.serverIds = serverIds
   form.value.version = String(queryValue(route.query.version))
   form.value.jenkinsBuildNumber = String(queryValue(route.query.buildNumber))
+  form.value.resumeUpload = String(queryValue(route.query.resumeUpload)) === 'true'
   const from = queryValue(route.query.from)
   const missing = requestedIds.length - serverIds.length
   prefillNotice.value = `已从部署记录${from ? ' #' + from + ' ' : ''}带出上次参数，请确认或修改后发起部署`
@@ -548,6 +553,11 @@ async function applyRoutePrefill() {
                 </el-popover>
               </div>
             </label>
+            <div class="field field-wide">
+              <span>断点续传</span>
+              <el-checkbox v-model="form.resumeUpload">勾选后，重新部署时优先续传上次未传完的分片</el-checkbox>
+              <span class="field-hint">仅目标 agent 进程未重启且失败不超过 1 小时时生效，否则自动改为全量上传</span>
+            </div>
           </div>
         </section>
       </div>
@@ -907,6 +917,15 @@ async function applyRoutePrefill() {
   gap: 6px;
   font-size: 12px;
   color: var(--el-text-color-regular);
+}
+
+.field-wide {
+  grid-column: 1 / -1;
+}
+
+.field-hint {
+  font-size: 11.5px;
+  color: var(--el-text-color-secondary);
 }
 
 .deploy-aside {
